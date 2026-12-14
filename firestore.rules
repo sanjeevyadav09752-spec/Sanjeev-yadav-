@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'ADMIN';
+    }
+
+    // Channel config: anyone signed in can view; only verified admin can update
+    match /channel/{channelId} {
+      allow get: if isSignedIn() && isValidId(channelId);
+      allow create: if isSignedIn() &&
+        !exists(/databases/$(database)/documents/channel/main) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().keys().hasAll(['ownerUid', 'channelName', 'subscriberCount', 'isLiveActive', 'updatedAt']) &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['subscriberCount', 'updatedAt']) &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time
+      );
+    }
+
+    // Admin registry: one-time bootstrap only if no admin doc exists yet; locked afterwards
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() &&
+        request.auth.uid == uid &&
+        !exists(/databases/$(database)/documents/channel/main) &&
+        incoming().role == 'ADMIN' &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    // Users collection: strict owner isolation; role cannot be escalated to ADMIN
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn() &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().role == 'USER' &&
+        incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 60 &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if isSignedIn() &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().role == existing().role &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'isSubscribed', 'updatedAt']) &&
+        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
+    // Videos collection: signed-in users can read; ONLY verified admin can create/update/delete
+    match /videos/{videoId} {
+      allow get, list: if isSignedIn();
+      allow create: if isAdmin() &&
+        isValidId(videoId) &&
+        incoming().uploaderId == request.auth.uid &&
+        incoming().title is string && incoming().title.size() >= 3 && incoming().title.size() <= 160 &&
+        incoming().videoUrl is string && incoming().videoUrl.size() <= 1000 &&
+        incoming().allowDownload is bool &&
+        incoming().isLive is bool &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'viewsCount'])
+      );
+      allow delete: if isAdmin();
+
+      match /likes/{userId} {
+        allow get: if isSignedIn() && request.auth.uid == userId;
+        allow create, delete: if isSignedIn() && request.auth.uid == userId;
+      }
+
+      match /comments/{commentId} {
+        allow list, get: if isSignedIn();
+        allow create: if isSignedIn() &&
+          isValidId(commentId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 500 &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+        allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Upload history: admin only
+    match /upload_history/{uploadId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

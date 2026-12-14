@@ -1,0 +1,6 @@
+{
+  "name": "Sanjeev Video TV",
+  "description": "YouTube-style Hindi video streaming, live streaming, and admin dashboard app with Firebase backend.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

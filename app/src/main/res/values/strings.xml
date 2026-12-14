@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Sanjeev Video TV</string>
+    <string name="channel_name_default">Sanjeev Video TV Official</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_live">लाइव टीवी</string>
+    <string name="nav_admin">एडमिन</string>
+    <string name="nav_profile">प्रोफ़ाइल</string>
+    <string name="search_hint">वीडियो, कथा, भजन या #हैशटैग खोजें...</string>
+    <string name="category_all">सभी</string>
+    <string name="category_bhakti">भक्ति</string>
+    <string name="category_katha">कथा</string>
+    <string name="category_live">लाइव</string>
+    <string name="category_sangeet">संगीत</string>
+    <string name="category_samachar">समाचार</string>
+    <string name="category_shiksha">शिक्षा</string>
+    <string name="category_manoranjan">मनोरंजन</string>
+</resources>
